@@ -106,10 +106,10 @@ def process_trading_logic(current_price, prices, state):
     # Are the last 3 prices strictly decreasing and the current price strictly increasing?
     is_reversal = False
     if len(prices) >= 4:
-        p0 = prices[-4]['price']
-        p1 = prices[-3]['price']
-        p2 = prices[-2]['price']
-        p3 = prices[-1]['price'] # essentially current_price
+        p0 = prices[-4]
+        p1 = prices[-3]
+        p2 = prices[-2]
+        p3 = prices[-1] # essentially current_price
         if p0 > p1 > p2 and p3 > p2:
             is_reversal = True
 
