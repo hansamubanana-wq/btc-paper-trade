@@ -98,78 +98,117 @@ def process_trading_logic(current_price, prices, state):
     current_jpy = state['current_jpy']
     current_btc = state['current_btc']
     avg_buy = state['average_buy_price']
-    trade_fraction = state.get('trade_fraction', 1.0)
     
-    # Calculate tradable amounts using the fraction
-    tradeable_jpy = current_jpy * trade_fraction
-    tradeable_btc = current_btc * trade_fraction
+    # Base configuration
+    base_fraction = state.get('trade_fraction', 1.0)
+    
+    # Simple Momentum Check (last 3 intervals)
+    # Are the last 3 prices strictly decreasing and the current price strictly increasing?
+    is_reversal = False
+    if len(prices) >= 4:
+        p0 = prices[-4]['price']
+        p1 = prices[-3]['price']
+        p2 = prices[-2]['price']
+        p3 = prices[-1]['price'] # essentially current_price
+        if p0 > p1 > p2 and p3 > p2:
+            is_reversal = True
+
+    # MACD Crosses
+    macd_cross_up = (prev_macd <= prev_macd_signal) and (macd > macd_signal)
+    macd_cross_down = (prev_macd >= prev_macd_signal) and (macd < macd_signal)
 
     # 1. BUY LOGIC
-    if tradeable_jpy > 0 and current_jpy > 100: # Ensure we have minimum JPY to buy
+    if current_jpy > 100: # Ensure we have minimum JPY
         should_buy = False
+        buy_fraction = 0.0
         
-        # MACD Golden Cross logic
-        macd_cross_up = (prev_macd <= prev_macd_signal) and (macd > macd_signal)
-        
-        # Check conditions
+        # Tier 1: Strong Signal (3 conditions matched) - 100% of setting
         if rsi < 40 and current_price <= bb_lower * 1.001 and macd_cross_up:
             should_buy = True
-            detail = f"強シグナル検知 (RSI:{rsi:.1f}, BB下限, MACDゴールデンクロス)"
-        elif rsi < 30 and current_price <= bb_lower:
+            buy_fraction = base_fraction
+            detail = f"強シグナル買 (RSI:{rsi:.1f}, BB+MACD)"
+            
+        # Tier 2: Medium Signal (RSI < 45, BB Touch) - 50% of setting
+        elif rsi < 45 and current_price <= bb_lower * 1.002:
             should_buy = True
-            detail = f"売られ過ぎ+BB下限検知 (RSI:{rsi:.1f})"
+            buy_fraction = base_fraction * 0.5
+            detail = f"中シグナル買 (RSI:{rsi:.1f}, BB反発)"
+            
+        # Tier 3: Weak Signal / Simple Momentum - 30% of setting
+        elif is_reversal and rsi < 55:
+            should_buy = True
+            buy_fraction = base_fraction * 0.3
+            detail = f"打診買 (3連続下落からの反転, RSI:{rsi:.1f})"
+            
         else:
             detail = f"待機 (RSI: {rsi:.1f}, BB下限: {bb_lower:.0f})"
             
-        if should_buy:
-            btc_to_buy = (tradeable_jpy * (1 - TAKER_FEE)) / current_price
-            state['current_btc'] = current_btc + btc_to_buy
-            state['current_jpy'] = current_jpy - tradeable_jpy
-            
-            # Recalculate average buy price
-            total_cost = (current_btc * avg_buy) + tradeable_jpy
-            new_total_btc = state['current_btc']
-            state['average_buy_price'] = total_cost / new_total_btc if new_total_btc > 0 else 0
-            
-            action = 'BUY'
-            update_state(state)
+        if should_buy and buy_fraction > 0:
+            tradeable_jpy = current_jpy * buy_fraction
+            if tradeable_jpy > 100: # only execute if > $1 approx
+                btc_to_buy = (tradeable_jpy * (1 - TAKER_FEE)) / current_price
+                state['current_btc'] = current_btc + btc_to_buy
+                state['current_jpy'] = current_jpy - tradeable_jpy
+                
+                # Recalculate average buy price
+                total_cost = (current_btc * avg_buy) + tradeable_jpy
+                new_total_btc = state['current_btc']
+                state['average_buy_price'] = total_cost / new_total_btc if new_total_btc > 0 else 0
+                
+                action = 'BUY'
+                update_state(state)
             
     # 2. SELL LOGIC
-    elif tradeable_btc > 0:
+    elif current_btc > 0.00000001:
         current_profit_percent = (((current_price / avg_buy) - 1) * 100)
         
-        min_profit_price = avg_buy * 1.0025 # 0.25% min profit
-        stop_loss = avg_buy * 0.975        # -2.5% stop loss
-        
         should_sell = False
-        macd_cross_down = (prev_macd >= prev_macd_signal) and (macd < macd_signal)
+        sell_fraction = 0.0
         
-        if current_price >= min_profit_price:
-            if rsi > 70 and current_price >= bb_upper * 0.999:
+        # Stop loss is absolute at -2.5%
+        stop_loss = avg_buy * 0.975
+        
+        if current_price >= avg_buy * 1.003: # Allow to sell if profit is > 0.3% to clear fees
+            
+            # Tier 1: Target Reached (1.5% profit) -> Sell All
+            if current_price >= avg_buy * 1.015:
                 should_sell = True
-                detail = f"過熱+BB上限利確 (+{current_profit_percent:.2f}%)"
-            elif macd_cross_down and rsi > 60:
-                should_sell = True
-                detail = f"MACDデッドクロス利確 (+{current_profit_percent:.2f}%)"
-            elif current_price >= avg_buy * 1.02:
-                # 2% target
-                should_sell = True
+                sell_fraction = 1.0 # Regardless of setting, sell all on big win
                 detail = f"目標達成利確 (+{current_profit_percent:.2f}%)"
+                
+            # Tier 2: Overheated / Reversing -> Sell user proportion
+            elif rsi > 65:
+                should_sell = True
+                sell_fraction = base_fraction
+                detail = f"過熱利確 (RSI: {rsi:.1f}, +{current_profit_percent:.2f}%)"
+                
+            # Tier 3: MACD dead cross -> Sell half of proportion
+            elif macd_cross_down and rsi > 55:
+                should_sell = True
+                sell_fraction = base_fraction * 0.5
+                detail = f"MACDデッドクロス利確 (+{current_profit_percent:.2f}%)"
             else:
                 detail = f"利益拡大中 (+{current_profit_percent:.2f}%, RSI: {rsi:.1f})"
+                
         elif current_price <= stop_loss:
             should_sell = True
+            sell_fraction = 1.0 # Liquidate completely on loss
             detail = f"損切り ({current_profit_percent:.2f}%)"
         else:
             detail = f"保有中 (損益: {current_profit_percent:.2f}%, RSI: {rsi:.1f})"
             
-        if should_sell:
+        if should_sell and sell_fraction > 0:
+            tradeable_btc = current_btc * sell_fraction
+            
             jpy_received = (tradeable_btc * current_price) * (1 - TAKER_FEE)
             state['current_jpy'] = current_jpy + jpy_received
             state['current_btc'] = current_btc - tradeable_btc
-            if state['current_btc'] < 0.00000001: # Handle floating point precision zeros
+            
+            # Clean floating point precision near zero
+            if state['current_btc'] < 0.00000001:
                 state['current_btc'] = 0
                 state['average_buy_price'] = 0
+                
             action = 'SELL'
             update_state(state)
             

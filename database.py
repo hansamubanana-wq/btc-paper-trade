@@ -158,3 +158,17 @@ def get_history(limit=50):
     rows = c.fetchall()
     conn.close()
     return [dict(row) for row in rows]
+
+def clear_history():
+    conn = sqlite3.connect(DB_FILE, timeout=10, check_same_thread=False)
+    c = conn.cursor()
+    c.execute('DELETE FROM history')
+    conn.commit()
+    conn.close()
+
+def clear_prices():
+    conn = sqlite3.connect(DB_FILE, timeout=10, check_same_thread=False)
+    c = conn.cursor()
+    c.execute('DELETE FROM prices')
+    conn.commit()
+    conn.close()

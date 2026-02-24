@@ -97,14 +97,9 @@ def update_config(config: ConfigModel):
     
     database.update_state(state)
     
-    # Clear history and price points for a fresh start
-    import sqlite3
-    conn = sqlite3.connect(database.DB_FILE)
-    c = conn.cursor()
-    c.execute('DELETE FROM history')
-    c.execute('DELETE FROM prices')
-    conn.commit()
-    conn.close()
+    # Clear history and price points for a fresh start safely
+    database.clear_history()
+    database.clear_prices()
     
     return {"status": "success"}
 
