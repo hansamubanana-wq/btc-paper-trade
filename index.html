@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BTC Paper Trade Simulation</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+<body>
+    <div class="background-elements">
+        <div class="glow-orb orb-1"></div>
+        <div class="glow-orb orb-2"></div>
+    </div>
+
+    <div class="container">
+        <!-- Setup View -->
+        <div id="setup-view" class="view glass-panel active">
+            <div class="setup-header">
+                <i data-lucide="bitcoin" class="icon-large text-primary"></i>
+                <h1>BTC Paper Trade</h1>
+                <p>自動売買シミュレーションを開始します</p>
+            </div>
+            
+            <form id="setup-form" class="setup-form">
+                <div class="input-group">
+                    <label for="initial-funds">初期資金 (JPY)</label>
+                    <div class="input-wrapper">
+                        <span class="currency-symbol">¥</span>
+                        <input type="number" id="initial-funds" value="1000000" min="10000" step="10000" required>
+                    </div>
+                </div>
+                
+                <div class="input-group">
+                    <label for="algorithm-threshold">売買しきい値 (価格変動幅 JPY)</label>
+                    <p class="help-text">1分間でこの金額以上の変動があった場合、順張りで売買を実行します。</p>
+                    <div class="input-wrapper">
+                        <span class="currency-symbol">¥</span>
+                        <input type="number" id="algorithm-threshold" value="5000" min="100" step="100" required>
+                    </div>
+                </div>
+
+                <div class="input-group">
+                    <label for="update-interval">更新間隔 (検証用)</label>
+                    <select id="update-interval">
+                        <option value="60000">1分 (リアルタイム推奨)</option>
+                        <option value="3000">3秒 (テスト用高速実行)</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-block">
+                    <i data-lucide="play"></i> シミュレーション開始
+                </button>
+            </form>
+        </div>
+
+        <!-- Dashboard View -->
+        <div id="dashboard-view" class="view hidden">
+            <header class="dashboard-header">
+                <div class="logo">
+                    <i data-lucide="bitcoin" class="text-primary"></i>
+                    <h2>BTC Trade Sim</h2>
+                </div>
+                <div class="controls">
+                    <span id="live-indicator" class="live-indicator"><span class="dot pulse"></span> <span id="interval-text">1分更新</span></span>
+                    <button id="stop-btn" class="btn btn-danger btn-sm">
+                        <i data-lucide="square"></i> 停止
+                    </button>
+                </div>
+            </header>
+
+            <div class="stats-grid">
+                <!-- Total Assets -->
+                <div class="stat-card glass-panel highlight">
+                    <div class="stat-icon">
+                        <i data-lucide="wallet"></i>
+                    </div>
+                    <div class="stat-content">
+                        <div class="stat-label">総資産額 (円換算)</div>
+                        <div class="stat-value" id="total-assets">¥---</div>
+                        <div class="stat-change" id="total-returns">
+                            <span class="returns-value">---</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Current Price -->
+                <div class="stat-card glass-panel">
+                    <div class="stat-icon text-primary">
+                        <i data-lucide="trending-up" id="price-trend-icon"></i>
+                    </div>
+                    <div class="stat-content">
+                        <div class="stat-label">現在のBTC価格</div>
+                        <div class="stat-value price-font" id="current-price">¥---</div>
+                        <div class="stat-change text-muted" id="price-change">データ取得中...</div>
+                    </div>
+                </div>
+
+                <!-- Holdings -->
+                <div class="stat-card glass-panel">
+                    <div class="stat-icon text-secondary">
+                        <i data-lucide="pie-chart"></i>
+                    </div>
+                    <div class="stat-content">
+                        <div class="stat-label">保有ポートフォリオ</div>
+                        <div class="portfolio-splits">
+                            <div class="split-item">
+                                <span class="split-label">JPY</span>
+                                <span class="split-value" id="holdings-jpy">¥---</span>
+                            </div>
+                            <div class="split-item">
+                                <span class="split-label">BTC</span>
+                                <span class="split-value" id="holdings-btc">0.00000</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Trade Log -->
+            <div class="log-section glass-panel">
+                <div class="log-header">
+                    <h3><i data-lucide="list"></i> 実行履歴</h3>
+                </div>
+                <div class="table-container">
+                    <table class="log-table">
+                        <thead>
+                            <tr>
+                                <th>時刻</th>
+                                <th>BTC価格</th>
+                                <th>アクション</th>
+                                <th>総資産額</th>
+                            </tr>
+                        </thead>
+                        <tbody id="log-body">
+                            <!-- Logs will be inserted here -->
+                            <tr class="empty-state">
+                                <td colspan="4">データ取得待機中...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+    <script>
+        // Initialize Lucide icons
+        lucide.createIcons();
+    </script>
+</body>
+</html>
