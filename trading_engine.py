@@ -3,22 +3,28 @@ import pandas as pd
 import numpy as np
 from database import get_state, update_state, get_prices, add_price, add_history
 
+import time
+
 API_URL = 'https://api.binance.com/api/v3/ticker/price?symbol=BTCJPY'
 TAKER_FEE = 0.001
 
-def fetch_price():
-    try:
-        response = requests.get(API_URL, timeout=5)
-        response.raise_for_status()
-        data = response.json()
-        return float(data['price'])
-    except Exception as e:
-        print(f"Error fetching price: {e}")
-        return None
+def fetch_price(retries=3, delay=1.0):
+    for attempt in range(retries):
+        try:
+            response = requests.get(API_URL, timeout=5)
+            response.raise_for_status()
+            data = response.json()
+            return float(data['price'])
+        except Exception as e:
+            if attempt < retries - 1:
+                time.sleep(delay)
+            else:
+                print(f"Error fetching price after {retries} attempts: {e}")
+                return None
 
 def calculate_indicators(prices_list):
     if len(prices_list) < 30:
-        return None, None, None, None, None, None
+        return (None,) * 8
     
     # Create pandas series
     df = pd.DataFrame(prices_list, columns=['price'])
@@ -92,9 +98,14 @@ def process_trading_logic(current_price, prices, state):
     current_jpy = state['current_jpy']
     current_btc = state['current_btc']
     avg_buy = state['average_buy_price']
+    trade_fraction = state.get('trade_fraction', 1.0)
     
+    # Calculate tradable amounts using the fraction
+    tradeable_jpy = current_jpy * trade_fraction
+    tradeable_btc = current_btc * trade_fraction
+
     # 1. BUY LOGIC
-    if current_jpy > 0:
+    if tradeable_jpy > 0 and current_jpy > 100: # Ensure we have minimum JPY to buy
         should_buy = False
         
         # MACD Golden Cross logic
@@ -111,15 +122,20 @@ def process_trading_logic(current_price, prices, state):
             detail = f"待機 (RSI: {rsi:.1f}, BB下限: {bb_lower:.0f})"
             
         if should_buy:
-            btc_to_buy = (current_jpy * (1 - TAKER_FEE)) / current_price
-            state['current_btc'] = btc_to_buy
-            state['current_jpy'] = 0
-            state['average_buy_price'] = current_price
+            btc_to_buy = (tradeable_jpy * (1 - TAKER_FEE)) / current_price
+            state['current_btc'] = current_btc + btc_to_buy
+            state['current_jpy'] = current_jpy - tradeable_jpy
+            
+            # Recalculate average buy price
+            total_cost = (current_btc * avg_buy) + tradeable_jpy
+            new_total_btc = state['current_btc']
+            state['average_buy_price'] = total_cost / new_total_btc if new_total_btc > 0 else 0
+            
             action = 'BUY'
             update_state(state)
             
     # 2. SELL LOGIC
-    elif current_btc > 0:
+    elif tradeable_btc > 0:
         current_profit_percent = (((current_price / avg_buy) - 1) * 100)
         
         min_profit_price = avg_buy * 1.0025 # 0.25% min profit
@@ -148,9 +164,12 @@ def process_trading_logic(current_price, prices, state):
             detail = f"保有中 (損益: {current_profit_percent:.2f}%, RSI: {rsi:.1f})"
             
         if should_sell:
-            jpy_received = (current_btc * current_price) * (1 - TAKER_FEE)
-            state['current_jpy'] = jpy_received
-            state['current_btc'] = 0
+            jpy_received = (tradeable_btc * current_price) * (1 - TAKER_FEE)
+            state['current_jpy'] = current_jpy + jpy_received
+            state['current_btc'] = current_btc - tradeable_btc
+            if state['current_btc'] < 0.00000001: # Handle floating point precision zeros
+                state['current_btc'] = 0
+                state['average_buy_price'] = 0
             action = 'SELL'
             update_state(state)
             

@@ -11,6 +11,7 @@ const forms = {
 const inputs = {
     initialFunds: document.getElementById('initial-funds'),
     threshold: document.getElementById('algorithm-threshold'),
+    fraction: document.getElementById('trade-fraction'),
     interval: document.getElementById('update-interval')
 };
 
@@ -33,6 +34,18 @@ const btns = {
 let pollIntervalId = null;
 let lastPrice = null;
 let lastHistoryCount = 0;
+
+// Chart Instances
+let priceChart = null;
+let assetChart = null;
+
+// Chart Data Storage
+const chartData = {
+    labels: [], // Time labels
+    prices: [], // BTC Prices
+    assets: [], // Total Assets
+    maxDataPoints: 60 // Keep last 60 points for 1 hour view at 1-min interval
+};
 
 // Utility function to format currency
 const formatJpy = (amount) => {
@@ -57,10 +70,17 @@ function init() {
 async function startSimulation(e) {
     if (e) e.preventDefault();
 
+    // Parse fraction as decimal (e.g. 50% -> 0.5)
+    let fractionPct = parseFloat(inputs.fraction.value) || 100;
+    if (fractionPct < 1) fractionPct = 1;
+    if (fractionPct > 100) fractionPct = 100;
+    const fraction = fractionPct / 100.0;
+
     const config = {
         initial_jpy: parseFloat(inputs.initialFunds.value),
         action_threshold_jpy: parseFloat(inputs.threshold.value),
-        update_interval_ms: parseInt(inputs.interval.value)
+        update_interval_ms: parseInt(inputs.interval.value),
+        trade_fraction: fraction
     };
 
     // Update interval text in UI
@@ -85,9 +105,14 @@ async function startSimulation(e) {
         views.dashboard.classList.remove('hidden');
         views.dashboard.classList.add('active');
 
-        // Clear logs
+        // Clear logs and charts
         display.logBody.innerHTML = '';
         lastHistoryCount = 0;
+
+        chartData.labels = [];
+        chartData.prices = [];
+        chartData.assets = [];
+        initCharts();
 
         // Fetch initial data
         await fetchStatus();
@@ -234,6 +259,110 @@ function updateDashboard(state, currentPrice, historyList) {
             lastHistoryCount = historyList.length;
         }
     }
+
+    // 4. Update Charts
+    if (priceChart && assetChart) {
+        appendChartData(currentPrice, virtualTotal);
+    }
+}
+
+// Chart Initialization
+function initCharts() {
+    const commonOptions = {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 0 },
+        plugins: {
+            legend: { display: false }
+        },
+        scales: {
+            x: {
+                grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                ticks: { color: '#8b949e', maxTicksLimit: 10 }
+            },
+            y: {
+                grid: { color: 'rgba(255, 255, 255, 0.05)' },
+                ticks: { color: '#8b949e' }
+            }
+        },
+        elements: {
+            point: { radius: 0, hitRadius: 10, hoverRadius: 4 }
+        },
+        interaction: {
+            mode: 'index',
+            intersect: false,
+        }
+    };
+
+    // Dispose old charts if they exist
+    if (priceChart) priceChart.destroy();
+    if (assetChart) assetChart.destroy();
+
+    const priceCtx = document.getElementById('price-chart').getContext('2d');
+    priceChart = new Chart(priceCtx, {
+        type: 'line',
+        data: {
+            labels: chartData.labels,
+            datasets: [{
+                label: 'BTC価格',
+                data: chartData.prices,
+                borderColor: '#10b981',
+                backgroundColor: 'rgba(16, 185, 129, 0.1)',
+                borderWidth: 2,
+                fill: true,
+                tension: 0.2
+            }]
+        },
+        options: commonOptions
+    });
+
+    const assetCtx = document.getElementById('asset-chart').getContext('2d');
+    assetChart = new Chart(assetCtx, {
+        type: 'line',
+        data: {
+            labels: chartData.labels,
+            datasets: [{
+                label: '仮想総資産',
+                data: chartData.assets,
+                borderColor: '#3b82f6',
+                backgroundColor: 'rgba(59, 130, 246, 0.1)',
+                borderWidth: 2,
+                fill: true,
+                tension: 0.2
+            }]
+        },
+        options: commonOptions
+    });
+}
+
+// Internal flag to track when last chart update happened to prevent duplicate points per tick
+let lastTickTimestamp = null;
+
+// Add datapoint to chart
+function appendChartData(price, assetValue) {
+    if (!priceChart || !assetChart) return;
+
+    // We only want to add a point when price actually changes or a new interval ticks
+    // For simplicity, we use current timestamp
+    const now = new Date();
+    const timeStr = now.toLocaleTimeString('ja-JP', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+    // De-bounce updates if they happen in the exact same second
+    if (timeStr === lastTickTimestamp) return;
+    lastTickTimestamp = timeStr;
+
+    chartData.labels.push(timeStr);
+    chartData.prices.push(price);
+    chartData.assets.push(assetValue);
+
+    if (chartData.labels.length > chartData.maxDataPoints) {
+        chartData.labels.shift();
+        chartData.prices.shift();
+        chartData.assets.shift();
+    }
+
+    priceChart.update();
+    assetChart.update();
 }
 
 // Helper to reliably change lucide icons dynamically

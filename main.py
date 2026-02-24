@@ -78,6 +78,7 @@ class ConfigModel(BaseModel):
     initial_jpy: float
     action_threshold_jpy: float
     update_interval_ms: int
+    trade_fraction: float
 
 @app.post("/api/config")
 def update_config(config: ConfigModel):
@@ -91,6 +92,7 @@ def update_config(config: ConfigModel):
     state['average_buy_price'] = 0
     state['action_threshold_jpy'] = config.action_threshold_jpy
     state['update_interval_ms'] = config.update_interval_ms
+    state['trade_fraction'] = config.trade_fraction
     state['is_running'] = 0 # Ensure it's stopped when reconfiguring
     
     database.update_state(state)
@@ -132,6 +134,6 @@ def control_simulation(control: ControlModel):
 # Serve Frontend Static files Last
 @app.get("/")
 def read_index():
-    return FileResponse("index.html")
+    return FileResponse("static/index.html")
 
-app.mount("/", StaticFiles(directory=".", html=True), name="static")
+app.mount("/", StaticFiles(directory="static", html=True), name="static")

@@ -1,15 +1,20 @@
 <!DOCTYPE html>
 <html lang="ja">
+
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>BTC Paper Trade Simulation</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;700&display=swap"
+        rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
     <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
+
 <body>
     <div class="background-elements">
         <div class="glow-orb orb-1"></div>
@@ -24,7 +29,7 @@
                 <h1>BTC Paper Trade</h1>
                 <p>自動売買シミュレーションを開始します</p>
             </div>
-            
+
             <form id="setup-form" class="setup-form">
                 <div class="input-group">
                     <label for="initial-funds">初期資金 (JPY)</label>
@@ -33,13 +38,22 @@
                         <input type="number" id="initial-funds" value="1000000" min="10000" step="10000" required>
                     </div>
                 </div>
-                
+
                 <div class="input-group">
                     <label for="algorithm-threshold">売買しきい値 (価格変動幅 JPY)</label>
                     <p class="help-text">1分間でこの金額以上の変動があった場合、順張りで売買を実行します。</p>
                     <div class="input-wrapper">
                         <span class="currency-symbol">¥</span>
                         <input type="number" id="algorithm-threshold" value="5000" min="100" step="100" required>
+                    </div>
+                </div>
+
+                <div class="input-group">
+                    <label for="trade-fraction">1回あたりの取引割合 (%)</label>
+                    <p class="help-text">資金やBTCの何%を1回のトレードに使うか設定します。</p>
+                    <div class="input-wrapper">
+                        <input type="number" id="trade-fraction" value="100" min="1" max="100" required>
+                        <span class="currency-symbol">%</span>
                     </div>
                 </div>
 
@@ -65,7 +79,8 @@
                     <h2>BTC Trade Sim</h2>
                 </div>
                 <div class="controls">
-                    <span id="live-indicator" class="live-indicator"><span class="dot pulse"></span> <span id="interval-text">1分更新</span></span>
+                    <span id="live-indicator" class="live-indicator"><span class="dot pulse"></span> <span
+                            id="interval-text">1分更新</span></span>
                     <button id="stop-btn" class="btn btn-danger btn-sm">
                         <i data-lucide="square"></i> 停止
                     </button>
@@ -120,6 +135,22 @@
                 </div>
             </div>
 
+            <!-- Charts Section -->
+            <div class="charts-grid">
+                <div class="chart-container glass-panel">
+                    <h3>BTC価格推移 (JPY)</h3>
+                    <div class="canvas-wrapper">
+                        <canvas id="price-chart"></canvas>
+                    </div>
+                </div>
+                <div class="chart-container glass-panel">
+                    <h3>仮想総資産推移 (JPY)</h3>
+                    <div class="canvas-wrapper">
+                        <canvas id="asset-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+
             <!-- Trade Log -->
             <div class="log-section glass-panel">
                 <div class="log-header">
@@ -153,4 +184,5 @@
         lucide.createIcons();
     </script>
 </body>
+
 </html>
